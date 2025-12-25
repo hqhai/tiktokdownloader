@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TikTok Video Downloader - Tải video không watermark</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <div class="logo">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5"></path>
+                    </svg>
+                    <h1>TikTok Downloader</h1>
+                </div>
+                <p class="subtitle">Tải video TikTok không watermark miễn phí</p>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Tabs -->
+            <div class="tabs">
+                <button class="tab-btn active" data-tab="download">Download</button>
+                <button class="tab-btn" data-tab="batch">Batch Download</button>
+                <button class="tab-btn" data-tab="history">Lịch sử</button>
+            </div>
+
+            <!-- Download Tab -->
+            <div class="tab-content active" id="download-tab">
+                <div class="download-section">
+                    <div class="input-group">
+                        <input
+                            type="text"
+                            id="urlInput"
+                            placeholder="Dán link TikTok vào đây..."
+                            autocomplete="off"
+                        >
+                        <button id="pasteBtn" class="icon-btn" title="Dán từ clipboard">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <label class="checkbox-wrapper">
+                        <input type="checkbox" id="saveToServer">
+                        <span>Lưu video vào server</span>
+                    </label>
+
+                    <button id="downloadBtn" class="btn btn-primary">
+                        <span class="btn-text">Download Video</span>
+                        <span class="btn-loader" style="display: none;">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10" stroke-dasharray="60" stroke-dashoffset="20"></circle>
+                            </svg>
+                            Đang xử lý...
+                        </span>
+                    </button>
+                </div>
+
+                <!-- Result Section -->
+                <div id="resultSection" class="result-section" style="display: none;">
+                    <div class="result-card">
+                        <div class="result-header">
+                            <h3>Video Found!</h3>
+                            <button id="closeResult" class="icon-btn">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="result-content">
+                            <div class="video-preview">
+                                <img id="videoThumbnail" src="" alt="Video thumbnail">
+                                <a id="downloadLink" href="" class="btn btn-success" download>
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                        <polyline points="7 10 12 15 17 10"></polyline>
+                                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                                    </svg>
+                                    Tải về máy
+                                </a>
+                            </div>
+                            <div class="video-info">
+                                <p id="videoAuthor" class="author"></p>
+                                <p id="videoDesc" class="description"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Error Section -->
+                <div id="errorSection" class="error-section" style="display: none;">
+                    <div class="error-card">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <line x1="12" y1="8" x2="12" y2="12"></line>
+                            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                        </svg>
+                        <p id="errorMessage"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Batch Download Tab -->
+            <div class="tab-content" id="batch-tab">
+                <div class="batch-section">
+                    <div class="textarea-group">
+                        <textarea
+                            id="batchUrlsInput"
+                            placeholder="Dán nhiều link TikTok, mỗi link trên một dòng..."
+                            rows="8"
+                        ></textarea>
+                        <div class="batch-actions">
+                            <button id="clearBatchBtn" class="btn btn-secondary">Xóa tất cả</button>
+                            <button id="pasteBatchBtn" class="btn btn-secondary">Dán</button>
+                        </div>
+                    </div>
+                    <button id="batchDownloadBtn" class="btn btn-primary">
+                        <span class="btn-text">Download Tất Cả</span>
+                        <span class="btn-loader" style="display: none;">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10" stroke-dasharray="60" stroke-dashoffset="20"></circle>
+                            </svg>
+                            Đang xử lý...
+                        </span>
+                    </button>
+
+                    <!-- Batch Results -->
+                    <div id="batchResults" class="batch-results" style="display: none;"></div>
+                </div>
+            </div>
+
+            <!-- History Tab -->
+            <div class="tab-content" id="history-tab">
+                <div class="history-section">
+                    <div class="history-header">
+                        <h3>Lịch sử Download</h3>
+                        <button id="clearHistoryBtn" class="btn btn-danger">Xóa tất cả</button>
+                    </div>
+                    <div id="historyList" class="history-list">
+                        <p class="empty-state">Chưa có lịch sử download</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>Chỉ sử dụng cho mục đích cá nhân. Vui lòng tôn trọng bản quyền của người tạo nội dung.</p>
+        </footer>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
