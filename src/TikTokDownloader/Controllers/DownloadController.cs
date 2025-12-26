@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.Mvc;
+using TikTokDownloader.Exceptions;
 using TikTokDownloader.Models;
 using TikTokDownloader.Services;
 
 namespace TikTokDownloader.Controllers;
 
 /// <summary>
-/// API tải video TikTok không watermark
+/// API controller for downloading TikTok videos without watermark
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
@@ -29,12 +30,13 @@ public class DownloadController : ControllerBase
     }
 
     /// <summary>
-    /// Tải một video TikTok từ URL
+    /// Download a single TikTok video from URL
     /// </summary>
-    /// <param name="request">Yêu cầu download chứa URL TikTok</param>
-    /// <returns>Thông tin video đã tải</returns>
-    /// <response code="200">Tải thành công</response>
-    /// <response code="400">URL không hợp lệ hoặc không thể tải</response>
+    /// <param name="request">Download request containing TikTok URL</param>
+    /// <returns>Video download result</returns>
+    /// <response code="200">Download successful</response>
+    /// <response code="400">Invalid URL or download failed</response>
+    /// <response code="500">Server error</response>
     [HttpPost]
     [Produces("application/json")]
     [ProducesResponseType(typeof(DownloadResponse), StatusCodes.Status200OK)]
@@ -44,43 +46,7 @@ public class DownloadController : ControllerBase
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(request.Url))
-            {
-                return BadRequest(new DownloadResponse
-                {
-                    Success = false,
-                    Message = "URL không được để trống"
-                });
-            }
-
-            if (!await _tiktokService.IsValidTikTokUrlAsync(request.Url))
-            {
-                return BadRequest(new DownloadResponse
-                {
-                    Success = false,
-                    Message = "URL TikTok không hợp lệ"
-                });
-            }
-
             var videoInfo = await _tiktokService.GetVideoInfoAsync(request.Url);
-
-            if (videoInfo == null)
-            {
-                // Save failed record
-                await _historyService.AddRecordAsync(new DownloadRecord
-                {
-                    TikTokUrl = request.Url,
-                    Success = false,
-                    ErrorMessage = "Không thể lấy thông tin video"
-                });
-
-                return BadRequest(new DownloadResponse
-                {
-                    Success = false,
-                    Message = "Không thể lấy thông tin video. Vui lòng thử lại."
-                });
-            }
-
             videoInfo.TikTokUrl = request.Url;
 
             // Save to server if requested
@@ -109,31 +75,80 @@ public class DownloadController : ControllerBase
             {
                 Success = true,
                 Message = savedVideo != null
-                    ? $"Đã lưu video vào server: {savedVideo.FileName}"
-                    : "Lấy thông tin video thành công",
+                    ? $"Video saved to server: {savedVideo.FileName}"
+                    : "Video info retrieved successfully",
                 VideoInfo = videoInfo,
                 SavedVideoId = savedVideo?.Id,
                 SavedFilePath = savedVideo?.FilePath
             });
         }
-        catch (Exception ex)
+        catch (InvalidUrlException ex)
         {
-            _logger.LogError(ex, "Error processing download request");
+            _logger.LogWarning(ex, "Invalid URL provided: {Url}", request.Url);
+            await _historyService.AddRecordAsync(new DownloadRecord
+            {
+                TikTokUrl = request.Url,
+                Success = false,
+                ErrorMessage = "Invalid TikTok URL"
+            });
+
+            return BadRequest(new DownloadResponse
+            {
+                Success = false,
+                Message = "Invalid TikTok URL format"
+            });
+        }
+        catch (VideoNotFoundException ex)
+        {
+            _logger.LogWarning(ex, "Video not found: {Url}", request.Url);
+            await _historyService.AddRecordAsync(new DownloadRecord
+            {
+                TikTokUrl = request.Url,
+                Success = false,
+                ErrorMessage = "Video not found or cannot be retrieved"
+            });
+
+            return BadRequest(new DownloadResponse
+            {
+                Success = false,
+                Message = "Video not found or cannot be retrieved. Please try again."
+            });
+        }
+        catch (StorageException ex)
+        {
+            _logger.LogError(ex, "Storage error while downloading: {Url}", request.Url);
             return StatusCode(500, new DownloadResponse
             {
                 Success = false,
-                Message = "Có lỗi xảy ra. Vui lòng thử lại sau."
+                Message = "Failed to save video to server"
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error processing download request for URL: {Url}", request.Url);
+            await _historyService.AddRecordAsync(new DownloadRecord
+            {
+                TikTokUrl = request.Url,
+                Success = false,
+                ErrorMessage = "Internal server error"
+            });
+
+            return StatusCode(500, new DownloadResponse
+            {
+                Success = false,
+                Message = "An error occurred. Please try again later."
             });
         }
     }
 
     /// <summary>
-    /// Tải hàng loạt video TikTok từ danh sách URL
+    /// Download multiple TikTok videos from a list of URLs
     /// </summary>
-    /// <param name="request">Yêu cầu batch download chứa danh sách URL</param>
-    /// <returns>Kết quả download từng video</returns>
-    /// <response code="200">Xử lý hoàn tất</response>
-    /// <response code="400">Danh sách URL trống</response>
+    /// <param name="request">Batch download request containing list of URLs</param>
+    /// <returns>Download results for each video</returns>
+    /// <response code="200">Processing completed</response>
+    /// <response code="400">URL list is empty</response>
+    /// <response code="500">Server error</response>
     [HttpPost("batch")]
     [Produces("application/json")]
     [ProducesResponseType(typeof(BatchDownloadResponse), StatusCodes.Status200OK)]
@@ -148,7 +163,7 @@ public class DownloadController : ControllerBase
                 return BadRequest(new BatchDownloadResponse
                 {
                     Success = false,
-                    Message = "Danh sách URL không được để trống"
+                    Message = "URL list cannot be empty"
                 });
             }
 
@@ -159,37 +174,7 @@ public class DownloadController : ControllerBase
             {
                 try
                 {
-                    if (!await _tiktokService.IsValidTikTokUrlAsync(url))
-                    {
-                        results.Add(new DownloadResult
-                        {
-                            Url = url,
-                            Success = false,
-                            Message = "URL không hợp lệ"
-                        });
-                        continue;
-                    }
-
                     var videoInfo = await _tiktokService.GetVideoInfoAsync(url);
-
-                    if (videoInfo == null)
-                    {
-                        await _historyService.AddRecordAsync(new DownloadRecord
-                        {
-                            TikTokUrl = url,
-                            Success = false,
-                            ErrorMessage = "Không thể lấy thông tin video"
-                        });
-
-                        results.Add(new DownloadResult
-                        {
-                            Url = url,
-                            Success = false,
-                            Message = "Không thể lấy thông tin video"
-                        });
-                        continue;
-                    }
-
                     videoInfo.TikTokUrl = url;
 
                     // Save to server if requested
@@ -218,14 +203,32 @@ public class DownloadController : ControllerBase
                         SavedVideoId = savedVideo?.Id
                     });
                 }
-                catch (Exception ex)
+                catch (InvalidUrlException)
                 {
-                    _logger.LogError(ex, "Error processing URL: {Url}", url);
                     results.Add(new DownloadResult
                     {
                         Url = url,
                         Success = false,
-                        Message = "Lỗi khi xử lý URL này"
+                        Message = "Invalid TikTok URL"
+                    });
+                }
+                catch (VideoNotFoundException)
+                {
+                    results.Add(new DownloadResult
+                    {
+                        Url = url,
+                        Success = false,
+                        Message = "Video not found"
+                    });
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error processing URL in batch: {Url}", url);
+                    results.Add(new DownloadResult
+                    {
+                        Url = url,
+                        Success = false,
+                        Message = "Error processing this URL"
                     });
                 }
             }
@@ -235,7 +238,7 @@ public class DownloadController : ControllerBase
             return Ok(new BatchDownloadResponse
             {
                 Success = successCount > 0,
-                Message = $"Đã hoàn thành {successCount}/{validUrls.Count} video",
+                Message = $"Completed {successCount}/{validUrls.Count} videos",
                 Results = results
             });
         }
@@ -245,7 +248,7 @@ public class DownloadController : ControllerBase
             return StatusCode(500, new BatchDownloadResponse
             {
                 Success = false,
-                Message = "Có lỗi xảy ra. Vui lòng thử lại sau."
+                Message = "An error occurred. Please try again later."
             });
         }
     }

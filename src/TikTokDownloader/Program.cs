@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 using TikTokDownloader.Data;
+using TikTokDownloader.Middleware;
 using TikTokDownloader.Models;
 using TikTokDownloader.Services;
 
@@ -14,6 +15,9 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.Configure<StorageSettings>(
     builder.Configuration.GetSection(StorageSettings.SectionName));
 
+// Add Health Checks
+builder.Services.AddHealthChecks();
+
 // Swagger configuration
 builder.Services.AddSwaggerGen(options =>
 {
@@ -21,7 +25,7 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "TikTok Video Downloader API",
         Version = "v1",
-        Description = "API tải video TikTok không watermark với lịch sử download, hỗ trợ batch download và lưu file vào server",
+        Description = "API for downloading TikTok videos without watermark, with download history, batch download support, and server-side file storage",
         Contact = new OpenApiContact
         {
             Name = "TikTok Downloader",
@@ -53,10 +57,22 @@ builder.Services.AddScoped<ITikTokService, TikTokService>();
 builder.Services.AddScoped<IDownloadHistoryService, DownloadHistoryService>();
 builder.Services.AddScoped<IFileStorageService, FileStorageService>();
 
-// CORS
+// CORS - Configure with environment-aware origins
+var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
+    ?? new[] { "http://localhost:3000", "http://localhost:5000", "http://localhost:5001" };
+
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowAll", policy =>
+    options.AddPolicy("Production", policy =>
+    {
+        policy.WithOrigins(allowedOrigins)
+              .WithMethods("GET", "POST", "DELETE")
+              .WithHeaders("Content-Type", "Authorization")
+              .SetPreflightMaxAge(TimeSpan.FromSeconds(86400));
+    });
+
+    // Development policy - allow all
+    options.AddPolicy("Development", policy =>
     {
         policy.AllowAnyOrigin()
               .AllowAnyMethod()
@@ -66,6 +82,12 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+// Use global exception handler (must be first)
+app.UseGlobalExceptionHandler();
+
+// Health check endpoint
+app.MapHealthChecks("/health");
+
 // Create database if not exists
 using (var scope = app.Services.CreateScope())
 {
@@ -73,7 +95,7 @@ using (var scope = app.Services.CreateScope())
     context.Database.EnsureCreated();
 }
 
-// Enable Swagger UI (always enabled)
+// Enable Swagger UI
 app.UseSwagger();
 app.UseSwaggerUI(options =>
 {
@@ -82,8 +104,14 @@ app.UseSwaggerUI(options =>
     options.DocumentTitle = "TikTok Downloader API";
 });
 
-app.UseHttpsRedirection();
-app.UseCors("AllowAll");
+// HTTPS redirection (only in production)
+if (app.Environment.IsProduction())
+{
+    app.UseHttpsRedirection();
+}
+
+// Use appropriate CORS policy based on environment
+app.UseCors(app.Environment.IsDevelopment() ? "Development" : "Production");
 
 // Static files and SPA
 app.UseStaticFiles();
